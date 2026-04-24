@@ -55,16 +55,18 @@
 
 ## Step 5: credentials.json 배치
 
-다운로드한 `credentials.json` 파일을 프로젝트의 `src/` 폴더에 복사:
+다운로드한 `credentials.json` 파일을 **프로젝트 밖** 보안 폴더에 배치:
 
 ```
-뉴스요약자동화/
-└── src/
-    └── credentials.json    ← 여기에 배치
+%USERPROFILE%\secrets\nias\
+└── credentials.json    ← 여기에 배치
 ```
 
-> **보안 경고:** credentials.json은 절대 git에 커밋하지 마세요.
-> `.gitignore`에 이미 등록되어 있습니다.
+예: `C:\Users\MS\secrets\nias\credentials.json`
+
+> **보안 경고:** OneDrive 같은 클라우드 동기화 폴더에는 두지 마세요.
+> 2026-04-23 이후 기본 경로가 프로젝트 밖(`%USERPROFILE%\secrets\nias\`)으로
+> 변경되었습니다. `NIAS_SECRETS_DIR` 환경변수로 다른 경로 지정 가능.
 
 ---
 
@@ -86,7 +88,7 @@ print('인증 성공!' if result else '인증 실패')
 1. 브라우저에서 Google 계정 로그인
 2. "이 앱은 Google에서 확인하지 않았습니다" → **"계속"** 클릭
 3. Gmail 전송 권한 허용 → **"계속"**
-4. 인증 성공 시 `data/gmail_token.json`이 자동 생성됨
+4. 인증 성공 시 `%USERPROFILE%\secrets\nias\gmail_token.json`이 자동 생성됨
 5. 이후 실행부터는 브라우저 인증 없이 자동으로 토큰 갱신
 
 ---
@@ -115,7 +117,7 @@ print(f'발송 결과: {result}')
 | 문제 | 해결 |
 |------|------|
 | "Access blocked: This app's request is invalid" | OAuth 동의 화면에서 테스트 사용자로 본인 이메일 추가 |
-| "credentials.json not found" | Step 5에서 파일을 src/ 폴더에 복사했는지 확인 |
-| "Token has been expired or revoked" | data/gmail_token.json 삭제 후 재인증 |
+| "credentials.json not found" | `%USERPROFILE%\secrets\nias\credentials.json` 존재 확인 (또는 `NIAS_SECRETS_DIR` 설정) |
+| "Token has been expired or revoked" | `%USERPROFILE%\secrets\nias\gmail_token.json` 삭제 후 재인증 |
 | "Insufficient Permission" | Gmail API가 활성화되었는지 확인 (Step 2) |
 | SMTP fallback 사용 시 | Gmail 설정 → 보안 → 앱 비밀번호 생성 → .env에 GMAIL_APP_PASSWORD 설정 |

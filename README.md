@@ -25,11 +25,16 @@ pip install -r requirements.txt
 
 ### 2단계: API 키 설정
 
-`.env.example`을 `.env`로 복사하고 실제 키를 입력:
+`.env` 파일은 **OneDrive 동기화를 피하기 위해** 프로젝트 밖에 둡니다.
+기본 위치: `%USERPROFILE%\secrets\nias\.env` (예: `C:\Users\MS\secrets\nias\.env`).
 
 ```bash
-cp .env.example .env
+# 보안 폴더 생성 후 템플릿 복사
+mkdir "%USERPROFILE%\secrets\nias"
+copy .env.example "%USERPROFILE%\secrets\nias\.env"
 ```
+
+다른 위치에 두려면 `NIAS_SECRETS_DIR` 환경변수로 경로 지정.
 
 | API | 발급처 | 용도 |
 |-----|--------|------|
@@ -44,8 +49,8 @@ cp .env.example .env
 
 1. [Google Cloud Console](https://console.cloud.google.com)에서 Gmail API 활성화
 2. OAuth 2.0 클라이언트 생성 → `credentials.json` 다운로드
-3. `src/` 폴더에 배치
-4. 아래 명령 실행 → 브라우저에서 인증:
+3. **`%USERPROFILE%\secrets\nias\credentials.json`** 에 배치 (OneDrive 밖)
+4. 아래 명령 실행 → 브라우저에서 인증 (`gmail_token.json`도 같은 폴더에 생성됨):
 
 ```bash
 python src/main.py
@@ -90,6 +95,7 @@ Windows **작업 스케줄러**에 등록되어 있어, PC를 켜고 로그인�
 | **24/7** | **지정학 전용 fast (호르무즈·해상봉쇄·이란·대만·북한 핫스팟 포함)** | **5분** |
 | **항상** | 시장지표 모니터링 (VIX, 환율, 유가 등 13개) | 10분 |
 | 월~금 08:00, 18:00 | 일일 투자 리포트 이메일 | 자동 |
+| 매일 04:00 | URL 캐시 만료 정리 + 일요일 DB VACUUM | 자동 |
 
 ### PC가 꺼져 있을 때
 
@@ -169,11 +175,11 @@ start_nias.bat
 ### 이메일이 안 와요
 
 ```bash
-# Gmail 토큰 확인
-ls data/gmail_token.json
+# Gmail 토큰 확인 (기본: %USERPROFILE%\secrets\nias\)
+dir "%USERPROFILE%\secrets\nias\gmail_token.json"
 
 # 토큰 만료 시 재인증
-rm data/gmail_token.json
+del "%USERPROFILE%\secrets\nias\gmail_token.json"
 python src/main.py
 # → 브라우저에서 Google 인증
 ```
@@ -182,7 +188,7 @@ python src/main.py
 
 ```bash
 # 웹훅 URL 확인
-grep SLACK .env
+findstr SLACK "%USERPROFILE%\secrets\nias\.env"
 
 # 테스트 발송
 python -c "
@@ -229,8 +235,8 @@ start_nias.bat
 | 주기 | 작업 | 명령 |
 |------|------|------|
 | **자동** | 뉴스 수집 + 분석 + 알림 | 없음 (스케줄러) |
-| **월 1회** | 로그 정리 | `> data/scheduler.log` |
-| **90일** | Gmail 재인증 | `rm data/gmail_token.json` → `python src/main.py` |
+| **자동** | 로그 회전 (5MB × 5개) + 캐시/DB 정리 | 없음 (RotatingFileHandler + 04:00 maintenance) |
+| **90일** | Gmail 재인증 | `del "%USERPROFILE%\secrets\nias\gmail_token.json"` → `python src/main.py` |
 | **필요 시** | DB 백업 | `cp data/nias.db data/nias_backup.db` |
 
 ---

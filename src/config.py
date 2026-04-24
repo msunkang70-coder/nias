@@ -5,14 +5,9 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
-
-try:
-    from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-except ImportError:
-    pass
 
 # ─────────────────────────── 경로 ───────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -21,8 +16,30 @@ OUTPUT_DIR = PROJECT_ROOT / "output"
 DATA_DIR = PROJECT_ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"
 
+# 보안 파일 디렉터리 — 기본값은 OneDrive 밖 사용자 홈의 secrets/nias/.
+# 필요 시 NIAS_SECRETS_DIR 환경변수로 오버라이드.
+_default_secrets_dir = Path.home() / "secrets" / "nias"
+SECRETS_DIR = Path(os.environ.get("NIAS_SECRETS_DIR") or _default_secrets_dir)
+
 for d in (OUTPUT_DIR, DATA_DIR, CACHE_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+# ─────────────────────────── .env 로드 ───────────────────────────
+# SECRETS_DIR/.env 우선, 없으면 프로젝트 루트 .env (레거시 호환).
+try:
+    from dotenv import load_dotenv
+    _env_candidates = [SECRETS_DIR / ".env", PROJECT_ROOT / ".env"]
+    for _candidate in _env_candidates:
+        if _candidate.exists():
+            load_dotenv(_candidate)
+            if _candidate == PROJECT_ROOT / ".env":
+                logging.getLogger(__name__).warning(
+                    "[config] .env를 프로젝트 루트에서 읽는 중 — %s로 옮기는 것을 권장합니다.",
+                    SECRETS_DIR,
+                )
+            break
+except ImportError:
+    pass
 
 # ─────────────────────────── API 키 ───────────────────────────
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def generate_weekly_report(days: int = 7) -> dict:
     """주간 성과 데이터 수집 + 분석"""
     conn = get_connection()
-    cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
 
     # 뉴스 통계
     news = [dict(r) for r in conn.execute(

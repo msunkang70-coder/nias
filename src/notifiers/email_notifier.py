@@ -30,12 +30,31 @@ class GmailNotifier:
     CONSECUTIVE_FAIL_THRESHOLD = 3
 
     def __init__(self, credentials_path: str = None):
-        self.credentials_path = credentials_path or str(cfg.SRC_DIR / "credentials.json")
-        self.token_path = str(cfg.DATA_DIR / "gmail_token.json")
+        # 기본 경로: SECRETS_DIR(홈/secrets/nias/) — OneDrive 밖.
+        # 레거시 경로(src/credentials.json, data/gmail_token.json)를 fallback으로 탐색해
+        # 이전 설치본이 깨지지 않도록 한다.
+        self.credentials_path = credentials_path or self._resolve_path(
+            "credentials.json", legacy=cfg.SRC_DIR / "credentials.json",
+        )
+        self.token_path = self._resolve_path(
+            "gmail_token.json", legacy=cfg.DATA_DIR / "gmail_token.json",
+        )
         self.service = None
         self._consecutive_failures = 0
         self._total_sent = 0
         self._total_failed = 0
+
+    @staticmethod
+    def _resolve_path(filename: str, legacy: Path) -> str:
+        """SECRETS_DIR에 파일이 있으면 그 경로, 없으면 레거시 경로 반환.
+        파일이 어느 쪽에도 없으면 SECRETS_DIR 쪽 경로를 반환해 신규 생성 시
+        안전한 위치(OneDrive 밖)에 만들어지도록 한다."""
+        new_path = cfg.SECRETS_DIR / filename
+        if new_path.exists():
+            return str(new_path)
+        if Path(legacy).exists():
+            return str(legacy)
+        return str(new_path)
 
     def authenticate(self) -> bool:
         """OAuth2 인증 (최초 1회 브라우저 인증 필요)"""

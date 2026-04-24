@@ -27,7 +27,7 @@ def export_news_csv(days: int = 30, output_dir: Path = None) -> Path:
     conn = get_connection()
     rows = conn.execute(f"""
         SELECT * FROM news_items
-        WHERE collected_time >= datetime('now', '-{days} days', 'localtime')
+        WHERE collected_time >= strftime('%Y-%m-%dT%H:%M:%S','now','-{days} days','localtime')
         ORDER BY impact_score DESC
     """).fetchall()
     conn.close()
@@ -93,7 +93,7 @@ def export_indicators_csv(days: int = 30, output_dir: Path = None) -> Path:
     conn = get_connection()
     rows = conn.execute(f"""
         SELECT * FROM market_indicators
-        WHERE recorded_at >= datetime('now', '-{days} days', 'localtime')
+        WHERE recorded_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-{days} days','localtime')
         ORDER BY recorded_at DESC
     """).fetchall()
     conn.close()

@@ -19,6 +19,17 @@ logger = logging.getLogger(__name__)
 
 DB_PATH = cfg.DATA_DIR / "nias.db"
 
+# 모든 타임스탬프 컬럼은 KST 로컬 시각을 ISO-8601 'T' 구분자로 저장.
+# INSERT 쪽(Python `isoformat`)과 SELECT 쪽(cutoff) 포맷이 섞여
+# 문자열 비교가 어긋나던 버그를 막기 위한 공통 헬퍼.
+_ISO_FMT = "%Y-%m-%dT%H:%M:%S"
+_SQLITE_ISO_NOW = f"strftime('{_ISO_FMT}','now','localtime')"
+
+
+def now_iso() -> str:
+    """현재 로컬 시각을 초 단위 ISO-8601 문자열로 반환."""
+    return datetime.now().isoformat(timespec="seconds")
+
 
 def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(DB_PATH))
@@ -38,7 +49,7 @@ def init_db():
             source_type TEXT DEFAULT 'RSS',
             url TEXT UNIQUE NOT NULL,
             published_time TEXT,
-            collected_time TEXT DEFAULT (datetime('now','localtime')),
+            collected_time TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%S','now','localtime')),
             region TEXT DEFAULT 'KR',
             snippet TEXT,
             keyword_tier TEXT,
@@ -82,7 +93,7 @@ def init_db():
             threshold_level TEXT,
             threshold_breached TEXT,
             market_implication TEXT,
-            recorded_at TEXT DEFAULT (datetime('now','localtime'))
+            recorded_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%S','now','localtime'))
         );
 
         CREATE INDEX IF NOT EXISTS idx_indicator_ticker ON market_indicators(ticker);
@@ -94,7 +105,7 @@ def init_db():
             title TEXT,
             channels TEXT,
             status TEXT DEFAULT 'sent',
-            sent_at TEXT DEFAULT (datetime('now','localtime'))
+            sent_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%S','now','localtime'))
         );
     """)
     # 기존 DB에 신규 컬럼 마이그레이션 (ALTER TABLE, 중복 오류는 무시)
@@ -116,6 +127,22 @@ def init_db():
     except sqlite3.OperationalError:
         pass
 
+    # 시각 포맷 통일 — 과거 DEFAULT(datetime('now','localtime'))는 'YYYY-MM-DD HH:MM:SS'
+    # (공백 구분자)로 저장되어 isoformat() cutoff와 문자열 비교 시 어긋났다.
+    # 공백을 'T'로 치환해 ISO-8601로 통일. 이미 ISO인 행은 건드리지 않는다 (idempotent).
+    for table, col in (
+        ("news_items", "collected_time"),
+        ("market_indicators", "recorded_at"),
+        ("alert_history", "sent_at"),
+    ):
+        try:
+            conn.execute(
+                f"UPDATE {table} SET {col} = REPLACE({col}, ' ', 'T') "
+                f"WHERE {col} LIKE '% %' AND {col} NOT LIKE '%T%'"
+            )
+        except sqlite3.OperationalError:
+            pass
+
     conn.commit()
     conn.close()
     logger.info(f"[DB] 초기화 완료: {DB_PATH}")
@@ -129,7 +156,7 @@ def save_news_items(items: List[NewsItem]):
         try:
             conn.execute("""
                 INSERT OR IGNORE INTO news_items (
-                    id, title, source, source_type, url, published_time,
+                    id, title, source, source_type, url, published_time, collected_time,
                     region, snippet, keyword_tier, matched_keywords,
                     impact_score, urgency, scope, certainty,
                     direction, confidence, market_domains,
@@ -138,10 +165,11 @@ def save_news_items(items: List[NewsItem]):
                     risk_factor, impact_chain,
                     geo_level, geo_region, geo_conflict_type, score_breakdown,
                     event_fallback, event_category, event_entity_class
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 item._hash, item.title, item.source, item.source_type, item.url,
                 item.published_time.isoformat() if item.published_time else None,
+                now_iso(),
                 item.region, item.snippet, item.keyword_tier,
                 json.dumps(item.matched_keywords, ensure_ascii=False),
                 item.impact_score, item.urgency, item.scope, item.certainty,
@@ -173,14 +201,16 @@ def save_indicators(indicators: List[MarketIndicator]):
         conn.execute("""
             INSERT INTO market_indicators (
                 ticker, name, category, current_value, previous_close,
-                change_pct, threshold_level, threshold_breached, market_implication
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                change_pct, threshold_level, threshold_breached, market_implication,
+                recorded_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             ind.ticker, ind.name, ind.category.value,
             ind.current_value, ind.previous_close, ind.change_pct,
             ind.threshold_level.value,
             json.dumps(ind.threshold_breached, ensure_ascii=False),
             ind.market_implication,
+            now_iso(),
         ))
     conn.commit()
     conn.close()
@@ -191,7 +221,7 @@ def save_indicators(indicators: List[MarketIndicator]):
 def get_recent_news(hours: int = 24, limit: int = 100) -> List[dict]:
     """최근 N시간 내 고영향 뉴스 조회"""
     conn = get_connection()
-    cutoff = (datetime.now() - timedelta(hours=hours)).isoformat()
+    cutoff = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
     rows = conn.execute("""
         SELECT * FROM news_items
         WHERE collected_time >= ?
@@ -205,7 +235,7 @@ def get_recent_news(hours: int = 24, limit: int = 100) -> List[dict]:
 def get_indicator_history(ticker: str, days: int = 7) -> List[dict]:
     """특정 지표의 최근 N일 히스토리"""
     conn = get_connection()
-    cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
     rows = conn.execute("""
         SELECT * FROM market_indicators
         WHERE ticker = ? AND recorded_at >= ?

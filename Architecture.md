@@ -151,11 +151,13 @@
 
 | 레이어 | 보안 조치 |
 |--------|-----------|
-| API 키 | .env 파일 로컬 저장 + .gitignore 등록 |
-| Gmail 인증 | OAuth 2.0 (credentials.json + token.json) |
+| API 키 | `.env`는 **OneDrive 밖** (`%USERPROFILE%\secrets\nias\.env`, 2026-04-23 이후) |
+| Gmail 인증 | OAuth 2.0 (`credentials.json` + `gmail_token.json`, 동일 보안 폴더) |
+| 경로 오버라이드 | `NIAS_SECRETS_DIR` 환경변수로 경로 지정 가능 |
+| 레거시 fallback | 구 위치(`src/credentials.json`, `data/gmail_token.json`) 아직 있으면 자동 탐색 |
 | 데이터 | 공개 데이터만 수집 (개인정보 없음) |
 | 네트워크 | HTTPS (API 통신), Rate Limiting (API 호출 제한) |
-| 파일 | credentials/token 파일 .gitignore 필수 |
+| 파일 | credentials/token/.env .gitignore 필수 + 프로젝트 외부 보관 권장 |
 
 ---
 

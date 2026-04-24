@@ -30,16 +30,22 @@ def generate_overnight_outlook(
     bear_signals = 0
 
     # 1) 야간선물 신호
+    # 대리지표(KS200_PROXY)는 야간 흐름이 아닌 정규장 종가이므로
+    # 강세/약세 signal에 가점하지 않고 참고 문구만 남긴다.
     if night_futures:
         chg = night_futures.change_pct
-        if chg > 0.5:
+        is_proxy = night_futures.ticker == "KS200_PROXY"
+        label = "코스피200 종가" if is_proxy else "야간선물"
+        if is_proxy:
+            factors.append(f"{label} {chg:+.1f}% (야간 흐름 미반영)")
+        elif chg > 0.5:
             bull_signals += 2
-            factors.append(f"야간선물 {chg:+.1f}% 상승")
+            factors.append(f"{label} {chg:+.1f}% 상승")
         elif chg < -0.5:
             bear_signals += 2
-            factors.append(f"야간선물 {chg:+.1f}% 하락")
+            factors.append(f"{label} {chg:+.1f}% 하락")
         else:
-            factors.append(f"야간선물 {chg:+.1f}% 보합")
+            factors.append(f"{label} {chg:+.1f}% 보합")
 
     # 2) S&P 500
     sp500 = next((i for i in global_indicators if i.ticker == "^GSPC"), None)

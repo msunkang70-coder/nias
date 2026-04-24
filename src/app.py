@@ -450,7 +450,7 @@ with t4:
 with t5:
     hd = st.selectbox("기간", [7, 14, 30], format_func=lambda d: f"최근 {d}일")
     ch = get_connection()
-    hn = [dict(r) for r in ch.execute(f"SELECT * FROM news_items WHERE collected_time >= datetime('now','-{hd} days','localtime') ORDER BY collected_time DESC").fetchall()]
+    hn = [dict(r) for r in ch.execute(f"SELECT * FROM news_items WHERE collected_time >= strftime('%Y-%m-%dT%H:%M:%S','now','-{hd} days','localtime') ORDER BY collected_time DESC").fetchall()]
     ch.close()
 
     if hn:

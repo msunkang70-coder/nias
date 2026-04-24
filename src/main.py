@@ -40,14 +40,17 @@ from utils.translator import translate_title
 from notifiers.alert_engine import AlertEngine
 from notifiers.email_notifier import GmailNotifier, build_urgent_email, build_indicator_email
 
-# 로깅 설정
+# 로깅 설정 — 파일은 5MB × 5개 회전 (총 25MB 상한)
+from logging.handlers import RotatingFileHandler
+
+_log_file = cfg.DATA_DIR / "pipeline.log"
+_file_handler = RotatingFileHandler(
+    _log_file, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8",
+)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler(cfg.DATA_DIR / "pipeline.log", encoding="utf-8"),
-    ],
+    handlers=[logging.StreamHandler(), _file_handler],
 )
 logger = logging.getLogger("NIAS")
 
@@ -457,6 +460,31 @@ def _dispatch_alerts(alerts: list[dict]):
     alert_engine.save_history(alerts)
 
 
+def run_maintenance():
+    """일일 유지보수 — URL 캐시 만료 정리 + (일요일만) DB VACUUM.
+
+    - url_cache.json은 24h TTL 기반인데 cleanup이 어디서도 호출되지 않아 누적.
+      이 잡에서 하루 1회 만료 항목 제거.
+    - SQLite는 DELETE 이후 free page가 남아 파일이 커지므로 주 1회 VACUUM.
+    """
+    try:
+        before = len(url_cache.cache)
+        url_cache.cleanup()
+        logger.info(f"[유지보수] URL 캐시 {before}→{len(url_cache.cache)}건")
+    except Exception as e:
+        logger.warning(f"[유지보수] 캐시 정리 실패: {e}")
+
+    if datetime.now().weekday() == 6:  # 일요일
+        try:
+            from utils.db import get_connection
+            conn = get_connection()
+            conn.execute("VACUUM")
+            conn.close()
+            logger.info("[유지보수] DB VACUUM 완료")
+        except Exception as e:
+            logger.warning(f"[유지보수] DB VACUUM 실패: {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="NIAS v2.0 — 실시간 뉴스 투자 알람 시스템")
     parser.add_argument("--schedule", action="store_true", help="스케줄러 모드 (24/7 운영)")
@@ -477,6 +505,7 @@ def main():
             run_night_futures=lambda: collect_night_futures(),
             run_daily_report=run_daily_report,
             flush_alerts=flush_alert_batches,
+            run_maintenance=run_maintenance,
         )
         scheduler.start()
 
